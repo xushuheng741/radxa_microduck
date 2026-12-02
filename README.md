@@ -34,6 +34,7 @@
 | `BOM_Board1_Schematic1_2026-12-01.xlsx` | 物料清单（BOM） |
 | `Gerber_PCB1_2026-12-01.zip` | Gerber 生产文件 |
 | `PNG_Schematic1_2026-12-02.zip` | 原理图 PNG，含电源页与 IMU 页 |
+| `CODE/` | IMU 驱动与姿态解算源码，说明见 `CODE/README.md` |
 
 ## 版本
 
