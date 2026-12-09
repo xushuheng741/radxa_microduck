@@ -1,6 +1,6 @@
 # LSM6DS3TR-C I²C 访问约定与读写流程
 
-面向本板（`CH32V203C8T6` + `LSM6DS3TR-C`）的主控侧 I²C 访问说明。姿态解算部分见同目录的 [`README.md`](README.md)。
+面向本板（`CH32V203C8T6` + `LSM6DS3TR-C`）的主控侧 I²C 访问说明。姿态解算见同目录的 `imu_attitude.c` / `imu_attitude.h`。
 
 ## 1. 先核对 WHO_AM_I，再访问设备
 
