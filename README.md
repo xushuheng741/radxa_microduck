@@ -48,7 +48,7 @@
 ## 进展
 
 - [x] 主控板 V0 硬件设计（原理图、PCB、BOM、Gerber）
-- [x] IMU 驱动与姿态解算 —— Mahony / Madgwick 六轴四元数解算，说明见 [`board-V0/CODE/README.md`](https://github.com/xushuheng741/radxa_microduck/blob/hardware/board-V0/CODE/README.md)
+- [x] IMU 驱动与姿态解算 —— Mahony / Madgwick 六轴四元数解算；I²C 访问约定见 [`board-V0/CODE/I2C_README.md`](https://github.com/xushuheng741/radxa_microduck/blob/hardware/board-V0/CODE/I2C_README.md)
 - [ ] MCU ↔ Linux 的 UART 请求/回复协议
 - [ ] 运动模式复刻 —— 进行中
 - [ ] 策略在实机上部署与调参
