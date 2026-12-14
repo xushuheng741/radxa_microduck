@@ -34,7 +34,13 @@
 | `BOM_Board1_Schematic1_2026-12-01.xlsx` | 物料清单（BOM） |
 | `Gerber_PCB1_2026-12-01.zip` | Gerber 生产文件 |
 | `PNG_Schematic1_2026-12-02.zip` | 原理图 PNG，含电源页与 IMU 页 |
-| `CODE/` | IMU 驱动与姿态解算源码；I²C 访问说明见 `CODE/I2C_README.md` |
+| `CODE/` | MounRiver Studio 固件工程（IMU 驱动与姿态解算、半双工总线），I²C 访问说明见 `CODE/I2C_README.md` |
+
+## 当前进展
+
+- **IMU**：已完成 —— `LSM6DS3TR-C` 驱动（WHO_AM_I 自检、软件复位、104 Hz/±4 g/±500 dps 配置、三轮校准）与 Mahony/Madgwick 姿态解算，代码在 `CODE/User/`。
+- **舵机通讯**：进行中 —— 正在完成单线 UART 半双工总线驱动（`CODE/User/HalfUart.c`）。
+- **已知硬件问题**：`DATA` 数据线已配了上拉电阻，但实测该线没有被拉起来，问题仍在排查中。
 
 ## 版本
 

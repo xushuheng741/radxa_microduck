@@ -1,3 +1,4 @@
+
 #include "imu_attitude.h"
 
 #include <math.h>
@@ -17,6 +18,14 @@ static float clamp_unit(float value)
     if (value > 1.0f) return 1.0f;
     if (value < -1.0f) return -1.0f;
     return value;
+}
+
+/* 将角度差限制到 [-180, 180]，避免 yaw 在 ±180 度附近跳变。 */
+static float wrap_angle_delta(float delta)
+{
+    while (delta > 180.0f) delta -= 360.0f;
+    while (delta < -180.0f) delta += 360.0f;
+    return delta;
 }
 
 /*
@@ -93,8 +102,8 @@ static void set_quaternion_from_accel(ImuAttitude *state,
 }
 
 /*
- * 将四元数转换成 yaw、pitch、roll，供 Linux 请求读取时调用。
- * q: 只读四元数；yaw_deg/pitch_deg/roll_deg: 角度输出地址，单位度。
+ * 将输入四元数转换成 yaw、pitch、roll。
+ * q: 只读四元数；yaw_deg/pitch_deg/roll_deg: 临时角度输出地址，单位度。
  * q0..q3: 四元数分量快照；返回 false 表示输出指针无效。
  */
 static bool quaternion_to_euler(const float q[4],
@@ -124,7 +133,8 @@ static bool quaternion_to_euler(const float q[4],
  */
 static void update_mahony(ImuAttitude *state,
                           float ax, float ay, float az,
-                          float gx, float gy, float gz, float dt)
+                          float gx, float gy, float gz, float dt,
+                          float accel_weight)
 {
     const float q0 = state->q[0];
     const float q1 = state->q[1];
@@ -138,9 +148,9 @@ static void update_mahony(ImuAttitude *state,
     const float half_ez = ax * half_vy - ay * half_vx;
 
     if (state->ki > 0.0f) {
-        state->integral[0] += state->ki * half_ex * dt;
-        state->integral[1] += state->ki * half_ey * dt;
-        state->integral[2] += state->ki * half_ez * dt;
+        state->integral[0] += state->ki * half_ex * accel_weight * dt;
+        state->integral[1] += state->ki * half_ey * accel_weight * dt;
+        state->integral[2] += state->ki * half_ez * accel_weight * dt;
         gx += state->integral[0];
         gy += state->integral[1];
         gz += state->integral[2];
@@ -150,9 +160,11 @@ static void update_mahony(ImuAttitude *state,
         state->integral[2] = 0.0f;
     }
 
-    gx += state->kp * half_ex;
-    gy += state->kp * half_ey;
-    gz += state->kp * half_ez;
+    /* 加速度模长接近 1 g 时权重高，剧烈运动时降低修正，避免运动加速度
+     * 被误认为重力方向。高动态时仍保留陀螺仪积分。 */
+    gx += state->kp * accel_weight * half_ex;
+    gy += state->kp * accel_weight * half_ey;
+    gz += state->kp * accel_weight * half_ez;
 
     state->q[0] += (-q1 * gx - q2 * gy - q3 * gz) * (0.5f * dt);
     state->q[1] += ( q0 * gx + q2 * gz - q3 * gy) * (0.5f * dt);
@@ -225,6 +237,13 @@ void imu_attitude_init(ImuAttitude *state, ImuAttitudeMode mode)
     state->beta = 0.08f;
     state->q[0] = 1.0f;
     state->q[1] = state->q[2] = state->q[3] = 0.0f;
+    state->yaw_deg = 0.0f;
+    state->pitch_deg = 0.0f;
+    state->roll_deg = 0.0f;
+    state->gyro_bias_dps[0] = state->gyro_bias_dps[1] = state->gyro_bias_dps[2] = 0.0f;
+    state->accel_average_g[0] = state->accel_average_g[1] = state->accel_average_g[2] = 0.0f;
+    state->angle_lpf_alpha = 0.20f;
+    state->angle_filter_initialized = false;
     state->integral[0] = state->integral[1] = state->integral[2] = 0.0f;
     state->initialized = false;
 }
@@ -242,6 +261,26 @@ void imu_attitude_set_gains(ImuAttitude *state, float kp, float ki, float beta)
     if (beta >= 0.0f) state->beta = beta;
 }
 
+/* 保存静止校准结果；主程序随后用平均加速度调用 imu_attitude_update()，
+ * 由第一帧平均重力方向初始化四元数。 */
+void imu_attitude_set_calibration(ImuAttitude *state,
+                                  float gx_bias_dps, float gy_bias_dps, float gz_bias_dps,
+                                  float ax_average_g, float ay_average_g, float az_average_g)
+{
+    if (state == NULL) return;
+    state->gyro_bias_dps[0] = gx_bias_dps;
+    state->gyro_bias_dps[1] = gy_bias_dps;
+    state->gyro_bias_dps[2] = gz_bias_dps;
+    state->accel_average_g[0] = ax_average_g;
+    state->accel_average_g[1] = ay_average_g;
+    state->accel_average_g[2] = az_average_g;
+    state->q[0] = 1.0f;
+    state->q[1] = state->q[2] = state->q[3] = 0.0f;
+    state->integral[0] = state->integral[1] = state->integral[2] = 0.0f;
+    state->initialized = false;
+    state->angle_filter_initialized = false;
+}
+
 /*
  * 用一次六轴采样推进四元数状态；这里不计算欧拉角。
  * state: 姿态状态；ax_g/ay_g/az_g: 加速度三轴，单位 g；
@@ -257,11 +296,31 @@ bool imu_attitude_update(ImuAttitude *state,
     float ax = ax_g;
     float ay = ay_g;
     float az = az_g;
-    const float gx = gx_dps * DEG_TO_RAD;
-    const float gy = gy_dps * DEG_TO_RAD;
-    const float gz = gz_dps * DEG_TO_RAD;
+    float gx;
+    float gy;
+    float gz;
+    float accel_norm;
+    float accel_weight;
 
     if (state == NULL || dt_seconds <= 0.0f || dt_seconds > 0.1f) return false;
+
+    gx = (gx_dps - state->gyro_bias_dps[0]) * DEG_TO_RAD;
+    gy = (gy_dps - state->gyro_bias_dps[1]) * DEG_TO_RAD;
+    gz = (gz_dps - state->gyro_bias_dps[2]) * DEG_TO_RAD;
+    accel_norm = sqrtf((ax_g * ax_g) + (ay_g * ay_g) + (az_g * az_g));
+
+    /* 0.05 g 内认为接近静止，保留完整加速度校正；偏离 0.30 g 时只留
+     * 少量校正，权重线性过渡，避免权重突变造成姿态抖动。 */
+    if (accel_norm <= 0.05f) {
+        accel_weight = 0.0f;
+    } else if (fabsf(accel_norm - 1.0f) <= 0.05f) {
+        accel_weight = 1.0f;
+    } else if (fabsf(accel_norm - 1.0f) >= 0.30f) {
+        accel_weight = 0.05f;
+    } else {
+        accel_weight = 1.0f -
+                       0.95f * (fabsf(accel_norm - 1.0f) - 0.05f) / 0.25f;
+    }
 
     if (!state->initialized) {
         if (!normalize3(&ax, &ay, &az)) return false;
@@ -277,7 +336,7 @@ bool imu_attitude_update(ImuAttitude *state,
 
     if (state->mode == IMU_ATTITUDE_MAHONY) {
         if ((ax * ax + ay * ay + az * az) > ACC_EPSILON) {
-            update_mahony(state, ax, ay, az, gx, gy, gz, dt_seconds);
+            update_mahony(state, ax, ay, az, gx, gy, gz, dt_seconds, accel_weight);
         } else {
             integrate_gyro(state, gx, gy, gz, dt_seconds);
         }
@@ -295,13 +354,30 @@ bool imu_attitude_update(ImuAttitude *state,
 }
 
 /*
- * 按需将当前四元数转换为欧拉角，例如在处理 Linux 读取请求时调用。
- * state: 只读姿态状态；yaw_deg/pitch_deg/roll_deg: 输出角度地址，单位度。
- * 返回 false 表示状态尚未初始化或输出指针无效；不修改 state，也不修改四元数。
+ * 输入 q 四元数，计算欧拉角并写入 state->yaw_deg、state->pitch_deg、
+ * state->roll_deg；state 是姿态角的保存对象，例如主程序中的 &IMU。
+ * 返回 false 表示 state、q 无效，或 state 尚未完成首帧姿态初始化。
  */
-bool imu_attitude_get_euler(const ImuAttitude *state,
-                            float *yaw_deg, float *pitch_deg, float *roll_deg)
+bool imu_attitude_get_euler(const float q[4], ImuAttitude *state)
 {
-    if (state == NULL || !state->initialized) return false;
-    return quaternion_to_euler(state->q, yaw_deg, pitch_deg, roll_deg);
+    float yaw_deg;
+    float pitch_deg;
+    float roll_deg;
+
+    if (state == NULL || q == NULL || !state->initialized) return false;
+    if (!quaternion_to_euler(q, &yaw_deg, &pitch_deg, &roll_deg)) return false;
+
+    /* 姿态角现在属于 IMU 状态，后续上位机读取时直接访问这三个字段。 */
+    if (!state->angle_filter_initialized) {
+        state->yaw_deg = yaw_deg;
+        state->pitch_deg = pitch_deg;
+        state->roll_deg = roll_deg;
+        state->angle_filter_initialized = true;
+    } else {
+        const float alpha = state->angle_lpf_alpha;
+        state->yaw_deg += alpha * wrap_angle_delta(yaw_deg - state->yaw_deg);
+        state->pitch_deg += alpha * (pitch_deg - state->pitch_deg);
+        state->roll_deg += alpha * (roll_deg - state->roll_deg);
+    }
+    return true;
 }
