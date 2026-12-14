@@ -38,7 +38,7 @@
 
 ## 当前进展
 
-- **IMU**：已完成 —— `LSM6DS3TR-C` 驱动（WHO_AM_I 自检、软件复位、104 Hz/±4 g/±500 dps 配置、三轮校准）与 Mahony/Madgwick 姿态解算，代码在 `CODE/User/`。
+- **IMU**：已完成 —— `LSM6DS3TR-C` 驱动（WHO_AM_I 自检、软件复位、104 Hz/±4 g/±500 dps 配置、上电约 2 秒静止校准）与 Mahony/Madgwick 姿态解算，代码在 `CODE/User/`。
 - **舵机通讯**：进行中 —— 正在完成单线 UART 半双工总线驱动（`CODE/User/HalfUart.c`）。
 - **已知硬件问题**：`DATA` 数据线已配了上拉电阻，但实测该线没有被拉起来，问题仍在排查中。
 
