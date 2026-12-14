@@ -48,10 +48,12 @@
 ## 进展
 
 - [x] 主控板 V0 硬件设计（原理图、PCB、BOM、Gerber）
-- [x] IMU 驱动与姿态解算 —— Mahony / Madgwick 六轴四元数解算；I²C 访问约定见 [`board-V0/CODE/I2C_README.md`](https://github.com/xushuheng741/radxa_microduck/blob/hardware/board-V0/CODE/I2C_README.md)
-- [ ] MCU ↔ Linux 的 UART 请求/回复协议
+- [x] IMU 驱动与姿态解算 —— `LSM6DS3TR-C` 驱动、校准与 Mahony / Madgwick 六轴四元数解算已完成；I²C 访问约定见 [`board-V0/CODE/I2C_README.md`](https://github.com/xushuheng741/radxa_microduck/blob/hardware/board-V0/CODE/I2C_README.md)
+- [ ] 舵机通讯（单线 UART 半双工总线）—— 进行中
 - [ ] 运动模式复刻 —— 进行中
 - [ ] 策略在实机上部署与调参
+
+> **已知硬件问题**：`DATA` 数据线已配置上拉电阻，但实测没有被拉起来，问题仍在排查中。
 
 ## 版本
 
