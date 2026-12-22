@@ -22,14 +22,16 @@
 //#define SYSCLK_FREQ_48MHz_HSE  48000000
 //#define SYSCLK_FREQ_56MHz_HSE  56000000
 //#define SYSCLK_FREQ_72MHz_HSE  72000000
-#define SYSCLK_FREQ_96MHz_HSE  96000000
+/* 实测 HSE 未起振，SetSysClockTo96_HSE() 回退到 HSI 8 MHz（SC=8000000、USART2 BRR=0008，无法得到 1 Mbps）。 */
+/* 改用内部 HSI 经 PLL x12 得到 96 MHz，不依赖外部晶振。 */
+//#define SYSCLK_FREQ_96MHz_HSE  96000000
 //#define SYSCLK_FREQ_120MHz_HSE  120000000
 //#define SYSCLK_FREQ_144MHz_HSE  144000000
 //#define SYSCLK_FREQ_HSI    HSI_VALUE
 //#define SYSCLK_FREQ_48MHz_HSI  48000000
 //#define SYSCLK_FREQ_56MHz_HSI  56000000
 //#define SYSCLK_FREQ_72MHz_HSI  72000000
-//#define SYSCLK_FREQ_96MHz_HSI  96000000
+#define SYSCLK_FREQ_96MHz_HSI  96000000
 //#define SYSCLK_FREQ_120MHz_HSI  120000000
 //#define SYSCLK_FREQ_144MHz_HSI  144000000
 
@@ -227,7 +229,36 @@ static void SetSysClock(void)
 #elif defined SYSCLK_FREQ_72MHz_HSI
     SetSysClockTo72_HSI();
 #elif defined SYSCLK_FREQ_96MHz_HSI
-    SetSysClockTo96_HSI();
+    {
+        uint32_t hse_wait = 0;
+
+        /* 优先尝试外部 8 MHz 晶振（HSE）×12 = 96 MHz。 */
+        RCC->CTLR |= RCC_HSEON;
+        while(((RCC->CTLR & RCC_HSERDY) == 0) && (hse_wait++ < HSE_STARTUP_TIMEOUT))
+        {
+        }
+
+        if((RCC->CTLR & RCC_HSERDY) != 0)
+        {
+            RCC->CFGR0 &= ~(RCC_HPRE | RCC_PPRE1 | RCC_PPRE2 | RCC_PLLSRC | RCC_PLLXTPRE | RCC_PLLMULL);
+            RCC->CFGR0 |= RCC_HPRE_DIV1 | RCC_PPRE2_DIV1 | RCC_PPRE1_DIV2;
+            RCC->CFGR0 |= RCC_PLLSRC_HSE | RCC_PLLXTPRE_HSE | RCC_PLLMULL12;
+            RCC->CTLR |= RCC_PLLON;
+            while((RCC->CTLR & RCC_PLLRDY) == 0)
+            {
+            }
+            RCC->CFGR0 &= ~RCC_SW;
+            RCC->CFGR0 |= RCC_SW_PLL;
+            while((RCC->CFGR0 & RCC_SWS) != 0x08)
+            {
+            }
+        }
+        else
+        {
+            /* HSE 未起振时自动退回内部 HSI 经 PLL ×12 得到 96 MHz，保证 USART2 的 1 Mbps 分频有效。 */
+            SetSysClockTo96_HSI();
+        }
+    }
 #elif defined SYSCLK_FREQ_120MHz_HSI
     SetSysClockTo120_HSI();
 #elif defined SYSCLK_FREQ_144MHz_HSI
