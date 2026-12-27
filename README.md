@@ -65,8 +65,8 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `Gerber_PCB1_2026-12-26.zip` | Gerber 生产文件 |
-| `PNG_microduck_body_imu_2026-12-26.zip` | 原理图 PNG，含电源页与 MCU 页 |
+| `2D_PCB1_2026-12-27.png` | PCB 2D 图 |
+| `PNG_microduck_body_imu_2026-12-27.zip` | 原理图 PNG，含电源页与 MCU 页 |
 
 ## V1 相对 V0 的改动
 
@@ -90,7 +90,7 @@ V2 命名为 `body-imu`，在 V1 的基础上将板卡尺寸调整为 **35 mm ×
 - **新增 LN9739 电源开关**：`LN9739-SOT23-6L` 控制 5 V 后级供电，支持 SW1 按键以及 MCU 的 `FUNC`/`HOLD` 信号。
 - **更换晶振选型**：重新选择 8 MHz 晶振（ESR 需满足 CH32V203C8T6 的 ≤ 80 Ω 要求），负载电容 C8/C13 调整为 33 pF，用于解决 V1 中晶振不起振的问题。
 
-> V2 提供原理图 PNG 与 Gerber 生产文件，暂不提供 BOM 表。
+> V2 当前提供 PCB 2D 图与原理图 PNG，旧版 Gerber 生产文件已移除，暂不提供 BOM 表。
 
 ## 当前进展
 
